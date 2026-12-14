@@ -24,6 +24,7 @@
 #'
 #' - `fix_species.txt` Change genera incorrectly listed as species by app in percent cover
 #' - `fix_pct_cover.txt` Changes to percent cover fields: `plot_id`, `species_code`, `pct_cover`, `reason`
+#' - `fix_subclass.txt` Changes to subclass: `plot_id`, `subclass`, `reason`
 #'
 #' - `review.txt` Written by `view_plots`, used to drop rejected plots. DO NOT EDIT!
 #'
@@ -40,8 +41,8 @@
 #' - `dropped` Plots data, all fields, dropped rows
 #' - `pct_cover` Percent cover, to join with `plots` on `plot_id`
 #' - `rtk` RTK data, including dropped rows
-#' - `sessions` Original session data from `saltmarshdata` app
 #' - `rtk_seq` RTK sequencing check; `rtk_nonseq` marks potential sequencing errors
+#' - `field_effort` Number of plots by site, date, tablet, observers, and section (also displayed)
 #'
 #' In addition, the tables are saved as global varibles.
 #'
@@ -114,6 +115,7 @@ get_plots <- function(path = 'C:/Work/saltmarsh/data/uas2026/field',
    plots <- plots[!duplicated(plots$plot_id), ]                            # split out percent cover to a separate table and collapse plots table
 
    pct_cover <- fix_pctcover(pct_cover, path)                              # fix errors in percent cover according to fix_pct_cover.txt
+   plots <- fix_subclass(plots, path)                                      # fix incorrect subclasses according to fix_subclass.txt
 
    # clean up plots table some more
    plots$site <- 'ESX'                                                     # all plots are for site ESX
@@ -186,14 +188,22 @@ get_plots <- function(path = 'C:/Work/saltmarsh/data/uas2026/field',
    check_pct_cover(plots, pct_cover)                                       # check percent cover for out of range errors
 
 
-   cat('\n-----\n\n')
-   subclasses(plots)                                                       # print table of frequency counts by subclass
-
-
-   cat('\n\nWriting result files...\n')                                    #----------- write results
    pathR <- file.path(path, 'results')                                     # results path
    if(!dir.exists(pathR))                                                  # make sure result directory exists
       dir.create(pathR, recursive = TRUE)
+
+
+   cat('\n-----\n\nTen plots with worst RTK error\n\n')
+   print(head(plots[order(plots$lateral_rms, decreasing = TRUE), c('plot_id', 'date', 'subclass', 'section', 'notes', 'lateral_rms')], 10), row.names = FALSE)
+
+   cat('\n-----\n\n')
+   subclasses(plots)                                                       # print table of frequency counts by subclass
+
+   cat('\n-----\n')
+   field_effort(plots, pathR)                                              # print and write field effort by day, tablet, observers, and section
+
+
+   cat('\n\nWriting result files...\n')                                    #----------- write results
 
 
    # write GeoPackages
@@ -209,7 +219,7 @@ get_plots <- function(path = 'C:/Work/saltmarsh/data/uas2026/field',
 
 
    # write tables
-   tables <- c('plots', 'everything', 'dropped', 'rtk', 'pct_cover', 'sessions', 'auxil', 'rtk_seq')
+   tables <- c('plots', 'everything', 'dropped', 'rtk', 'pct_cover', 'auxil', 'rtk_seq')
    for(v in tables) {                                                                                 # for each table
       x <- get(v)
       write.table(x, file.path(pathR, paste0(v, '.txt')),
